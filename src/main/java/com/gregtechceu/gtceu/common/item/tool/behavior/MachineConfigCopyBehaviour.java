@@ -80,33 +80,30 @@ public class MachineConfigCopyBehaviour implements IInteractionItem, IAddInforma
             return InteractionResult.FAIL;
 
         if (context.isSecondaryUseActive()) {
-
-            var configTag = stack.getOrCreateTagElement(CONFIG_DATA);
+            CompoundTag configTag;
+            List<ItemStack> itemsToPaste;
 
             if (blockEntity instanceof IMachineBlockEntity machineBlockEntity) {
-                configTag.putString(COPY_SOURCE,
-                        (new ItemStack(blockEntity.getBlockState().getBlock().asItem())).getDisplayName().getString());
-                copyInto(configTag, gatherMachineConfig(machineBlockEntity.getMetaMachine()));
-
-                ListTag itemsTag = new ListTag();
-                machineBlockEntity.getMetaMachine().getItemsRequiredToPaste()
-                        .forEach(v -> itemsTag.add(v.serializeNBT()));
-                configTag.put(ITEMS_TO_PASTE, itemsTag);
+                var machine = machineBlockEntity.getMetaMachine();
+                configTag = gatherMachineConfig(machine);
+                itemsToPaste = machine.getItemsRequiredToPaste();
             } else if (blockEntity instanceof PipeBlockEntity<?, ?> pipeBE) {
-                configTag.putString(COPY_SOURCE,
-                        (new ItemStack(blockEntity.getBlockState().getBlock().asItem())).getDisplayName().getString());
-                var pipeConfig = gatherPipeConfig(pipeBE);
-                pipeConfig.put(COVER, pipeBE.getCoverContainer().copyConfig(new CompoundTag()));
-                copyInto(configTag, pipeConfig);
-
-                ListTag itemsTag = new ListTag();
-                pipeBE.getItemsRequiredToPaste().forEach(v -> itemsTag.add(v.serializeNBT()));
-                configTag.put(ITEMS_TO_PASTE, itemsTag);
+                configTag = gatherPipeConfig(pipeBE);
+                configTag.put(COVER, pipeBE.getCoverContainer().copyConfig(new CompoundTag()));
+                itemsToPaste = pipeBE.getItemsRequiredToPaste();
             } else {
                 stack.removeTagKey(CONFIG_DATA);
                 player.displayClientMessage(Component.translatable("behaviour.memory_card.client_msg.cleared"), true);
                 return InteractionResult.SUCCESS;
             }
+
+            var snapshot = configTag.copy();
+            snapshot.putString(COPY_SOURCE, new ItemStack(blockEntity.getBlockState().getBlock().asItem())
+                    .getDisplayName().getString());
+            ListTag itemsTag = new ListTag();
+            itemsToPaste.forEach(item -> itemsTag.add(item.serializeNBT()));
+            snapshot.put(ITEMS_TO_PASTE, itemsTag);
+            stack.addTagElement(CONFIG_DATA, snapshot);
 
             player.displayClientMessage(Component.translatable("behaviour.memory_card.client_msg.copied"), true);
 
@@ -133,16 +130,6 @@ public class MachineConfigCopyBehaviour implements IInteractionItem, IAddInforma
         }
 
         return InteractionResult.SUCCESS;
-    }
-
-    /**
-     * Copies every key of the freshly gathered config into the stored config tag instead of merging it, so that entries
-     * which are no longer present on the source (for example a cover that has been removed) are not kept around.
-     */
-    private static void copyInto(CompoundTag target, CompoundTag source) {
-        for (String key : source.getAllKeys()) {
-            target.put(key, source.get(key).copy());
-        }
     }
 
     /**
